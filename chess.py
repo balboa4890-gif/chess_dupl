@@ -2,46 +2,61 @@ import requests
 import re
 import json
 
-def get_game_pgn_from_url(url: str) -> str | None:
+def get_game_pgn_from_url(url: str, username: str) -> str | None:
     """
-    Fetches the PGN of a chess.com game from its URL.
+    Fetches the PGN of a chess.com game by looking through a player's monthly archives.
+    """
+    print(f"Fetching archives for player: {username}")
+
+    # The official API requires fetching monthly archives.
+    # We need to find the correct month archive to search.
+    # A simple approach is to try recent months, but this is inefficient.
+    # A better way is to get the list of all archive URLs first.
     
-    This function extracts the game ID from the URL and uses the public
-    chess.com API to get the game data, then extracts the PGN.
-    """
-    print(f"Fetching game from URL: {url}")
-
-    match = re.search(r'/(\d+)$', url)
-    if not match:
-        print("Error: Could not find a game ID in the URL.")
-        print("Please use a URL like 'https://www.chess.com/game/live/123456789'")
-        return None
-        
-    game_id = match.group(1)
-    # This is an undocumented but known endpoint. It may break in the future.
-    api_url = f"https://www.chess.com/callback/game/{game_id}"
-
+    archives_url = f"https://api.chess.com/pub/player/{username}/games/archives"
+    
     try:
         headers = {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/58.0.3029.110 Safari/537.36'
+            'User-Agent': 'Mozilla/5.0 (YourAppName/1.0; your-contact-email@example.com)'
         }
-        response = requests.get(api_url, headers=headers)
-        response.raise_for_status()  # Raise an exception for bad status codes
+        response = requests.get(archives_url, headers=headers)
+        response.raise_for_status()
+        archives_data = response.json()
         
-        game_data = response.json()
+        # The response contains a list of monthly archive URLs.
+        # We'll search them in reverse (most recent first).
+        for monthly_archive_url in reversed(archives_data.get('archives', [])):
+            print(f"Searching archive: {monthly_archive_url}")
+            monthly_games_response = requests.get(monthly_archive_url, headers=headers)
+            if not monthly_games_response.ok:
+                continue
+                
+            monthly_games_data = monthly_games_response.json()
+            
+            for game in monthly_games_data.get('games', []):
+                # Check if the game's URL matches the one we're looking for.
+                if game.get('url') == url:
+                    print("Found game! Extracting PGN.")
+                    if 'pgn' in game:
+                        return game['pgn']
+                    else:
+                        # If PGN isn't in the main object, it might be in a 'pgn' key.
+                        # Sometimes the full PGN is provided in a separate property.
+                        # This part might need adjustment based on API response structure.
+                        # For now, we assume it's top-level in the game object.
+                        print("Error: Game found, but PGN data is missing.")
+                        return None
         
-        if 'pgn' in game_data:
-            return game_data['pgn']
-        else:
-            print("Error: 'pgn' key not found in the API response.")
-            print("The API structure might have changed or the game is not available.")
-            return None
+        print("\nError: Game not found in any of the player's archives.")
+        print("Please check the username and URL. The game might be too old or from a different account.")
+        return None
 
     except requests.exceptions.RequestException as e:
         print(f"Error fetching data from chess.com API: {e}")
+        print("This could be due to a network issue, an invalid username, or a change in the chess.com API.")
         return None
     except json.JSONDecodeError:
-        print("Error: Failed to decode JSON from the API response. The game might not exist or the API is down.")
+        print("Error: Failed to decode JSON from the API response.")
         return None
 
 def main():
@@ -49,13 +64,14 @@ def main():
     print("Chess.com Game PGN Downloader")
     print("="*30)
     
+    username = input("Enter the chess.com username of one of the players: ").strip()
     url = input("Paste the chess.com game URL and press Enter: ").strip()
     
-    if not url:
-        print("No URL provided. Exiting.")
+    if not url or not username:
+        print("Username and URL are required. Exiting.")
         return
         
-    pgn_content = get_game_pgn_from_url(url)
+    pgn_content = get_game_pgn_from_url(url, username)
     
     if pgn_content:
         # Create a filename from the URL
