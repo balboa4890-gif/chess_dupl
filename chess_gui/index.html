@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess.com PGN Downloader</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Chess.com PGN Downloader</h1>
+        <form id="pgnForm">
+            <label for="username">Chess.com Username:</label>
+            <input type="text" id="username" name="username" required>
+            <label for="gameUrl">Game URL:</label>
+            <input type="text" id="gameUrl" name="gameUrl" required>
+            <button type="submit">Download PGN</button>
+        </form>
+        <div id="result"></div>
+    </div>
+    <script src="script.js"></script>
+</body>
+</html>
