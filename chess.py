@@ -5,16 +5,18 @@ import json
 def get_game_pgn_from_url(url: str, username: str) -> str | None:
     """
     Fetches the PGN of a chess.com game by looking through a player's monthly archives.
+    Matches by game ID instead of full URL for reliability.
     """
     print(f"Fetching archives for player: {username}")
 
-    # The official API requires fetching monthly archives.
-    # We need to find the correct month archive to search.
-    # A simple approach is to try recent months, but this is inefficient.
-    # A better way is to get the list of all archive URLs first.
-    
+    # Extract game ID from the URL
+    match = re.search(r'(\d+)$', url)
+    if not match:
+        print("Error: Could not extract game ID from the URL.")
+        return None
+    game_id = match.group(1)
+
     archives_url = f"https://api.chess.com/pub/player/{username}/games/archives"
-    
     try:
         headers = {
             'User-Agent': 'Mozilla/5.0 (YourAppName/1.0; your-contact-email@example.com)'
@@ -22,35 +24,26 @@ def get_game_pgn_from_url(url: str, username: str) -> str | None:
         response = requests.get(archives_url, headers=headers)
         response.raise_for_status()
         archives_data = response.json()
-        
-        # The response contains a list of monthly archive URLs.
-        # We'll search them in reverse (most recent first).
         for monthly_archive_url in reversed(archives_data.get('archives', [])):
             print(f"Searching archive: {monthly_archive_url}")
             monthly_games_response = requests.get(monthly_archive_url, headers=headers)
             if not monthly_games_response.ok:
                 continue
-                
             monthly_games_data = monthly_games_response.json()
-            
             for game in monthly_games_data.get('games', []):
-                # Check if the game's URL matches the one we're looking for.
-                if game.get('url') == url:
+                # Match by game ID in the URL
+                game_url = game.get('url', '')
+                game_url_id_match = re.search(r'(\d+)$', game_url)
+                if game_url_id_match and game_url_id_match.group(1) == game_id:
                     print("Found game! Extracting PGN.")
                     if 'pgn' in game:
                         return game['pgn']
                     else:
-                        # If PGN isn't in the main object, it might be in a 'pgn' key.
-                        # Sometimes the full PGN is provided in a separate property.
-                        # This part might need adjustment based on API response structure.
-                        # For now, we assume it's top-level in the game object.
                         print("Error: Game found, but PGN data is missing.")
                         return None
-        
         print("\nError: Game not found in any of the player's archives.")
         print("Please check the username and URL. The game might be too old or from a different account.")
         return None
-
     except requests.exceptions.RequestException as e:
         print(f"Error fetching data from chess.com API: {e}")
         print("This could be due to a network issue, an invalid username, or a change in the chess.com API.")
